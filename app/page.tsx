@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Plus, FolderOpen } from "@phosphor-icons/react/dist/ssr";
+import { Plus, FolderOpen, TrendUp } from "@phosphor-icons/react/dist/ssr";
 import { sql, ensureSchema } from "@/lib/db";
 import { formatRupiah } from "@/lib/rupiah";
 import { addProject, isAuthed } from "./actions";
@@ -12,13 +12,17 @@ export const dynamic = "force-dynamic";
 export default async function Home({ searchParams }: { searchParams: Promise<{ err?: string }> }) {
   const { err } = await searchParams;
   await ensureSchema();
-  const rows = (await sql`select p.id, p.name,
+  // Dua query paralel: subselect di dalam query ber-group tidak memberi baris saat belum ada proyek.
+  const [rows, [income]] = (await Promise.all([sql`select p.id, p.name,
                                  coalesce(sum(e.amount), 0)::text as total,
                                  count(e.id)::text as n,
                                  to_char(max(e.spent_on), 'YYYY-MM-DD') as last_on
                           from projects p left join expenses e on e.project_id = p.id
-                          group by p.id order by sum(e.amount) desc nulls last, p.name`) as
-    { id: number; name: string; total: string; n: string; last_on: string | null }[];
+                          group by p.id order by sum(e.amount) desc nulls last, p.name`,
+    sql`select coalesce(sum(amount), 0)::text as total from incomes`])) as [
+    { id: number; name: string; total: string; n: string; last_on: string | null }[],
+    { total: string }[],
+  ];
   const projects = rows.map((r) => ({ ...r, total: Number(r.total) }));
   const grand = projects.reduce((s, p) => s + p.total, 0);
   const authed = await isAuthed();
@@ -38,6 +42,14 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
         <AnimatedRupiah value={grand} className="num mt-1 block text-2xl font-semibold tracking-tight min-[400px]:text-3xl sm:text-5xl" />
         <p className="muted mt-1 text-sm">{projects.length} proyek</p>
       </section>
+
+      <Link href="/pemasukan" className="card card-hover flex items-center justify-between gap-4 p-5">
+        <span className="flex items-center gap-2 font-medium">
+          <TrendUp size={18} className="text-[var(--color-accent)]" />
+          Pemasukan
+        </span>
+        <span className="num text-xl font-semibold tracking-tight">{formatRupiah(Number(income.total))}</span>
+      </Link>
 
       {/* ponytail: satu grid bento -- proyek terbesar melebar dua kolom sebagai
           sorotan, sisanya kotak biasa, dan kotak "tambah" ikut jadi bagian

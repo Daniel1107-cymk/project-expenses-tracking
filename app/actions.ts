@@ -121,6 +121,64 @@ export async function deleteExpense(form: FormData) {
   revalidatePath("/");
 }
 
+// Pemasukan berdiri sendiri, tidak terikat proyek -- satu halaman /pemasukan.
+// Field tanggalnya tetap bernama spent_on supaya markup formnya sama dengan pengeluaran.
+const INCOME = "/pemasukan";
+
+export async function addIncome(form: FormData) {
+  await gate();
+  const receivedOn = String(form.get("spent_on") ?? "");
+  let amount: number;
+  try {
+    amount = parseRupiah(String(form.get("amount") ?? ""));
+  } catch {
+    redirect(`${INCOME}?err=Jumlah+tidak+valid`);
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(receivedOn)) redirect(`${INCOME}?err=Tanggal+tidak+valid`);
+  await ensureSchema();
+  await sql`insert into incomes (received_on, category, person, amount, note)
+            values (${receivedOn},
+                    ${String(form.get("category") ?? "").trim() || "Lainnya"},
+                    ${String(form.get("person") ?? "").trim()},
+                    ${amount!},
+                    ${String(form.get("note") ?? "").trim()})`;
+  revalidatePath("/");
+  redirect(`${INCOME}?bulan=${receivedOn.slice(0, 7)}`);
+}
+
+export async function updateIncome(form: FormData) {
+  await gate();
+  const id = Number(form.get("id"));
+  const fail = (msg: string) => redirect(`${INCOME}?ubah=${id}&err=${encodeURIComponent(msg)}`);
+  const receivedOn = String(form.get("spent_on") ?? "");
+  let amount: number;
+  try {
+    amount = parseRupiah(String(form.get("amount") ?? ""));
+  } catch {
+    return fail("Jumlah tidak valid");
+  }
+  if (!Number.isInteger(id) || !/^\d{4}-\d{2}-\d{2}$/.test(receivedOn)) return fail("Tanggal tidak valid");
+  await ensureSchema();
+  const updated = await sql`update incomes set received_on = ${receivedOn},
+                                   category = ${String(form.get("category") ?? "").trim() || "Lainnya"},
+                                   person = ${String(form.get("person") ?? "").trim()},
+                                   amount = ${amount},
+                                   note = ${String(form.get("note") ?? "").trim()}
+                            where id = ${id} returning id`;
+  if (!updated.length) return fail("Catatan tidak ditemukan");
+  revalidatePath("/");
+  revalidatePath(INCOME);
+  redirect(`${INCOME}?bulan=${receivedOn.slice(0, 7)}`);
+}
+
+export async function deleteIncome(form: FormData) {
+  await gate();
+  await ensureSchema();
+  await sql`delete from incomes where id = ${Number(form.get("id"))}`;
+  revalidatePath(INCOME);
+  revalidatePath("/");
+}
+
 // ponytail: the theme is a cookie, so the server renders the right colours on
 // the first byte. No client JS, no flash of the wrong theme on load.
 export async function setTheme(form: FormData) {

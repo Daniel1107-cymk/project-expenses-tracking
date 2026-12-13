@@ -7,46 +7,10 @@ import { formatRupiah } from "@/lib/rupiah";
 import { addExpense, deleteExpense, deleteProject, isAuthed, renameProject, updateExpense } from "@/app/actions";
 import { Controls, Err } from "@/app/ui";
 import { Submit } from "@/app/submit";
+import { Breakdown, byAmount, groupSum, namaBulan, tanggal, today } from "@/app/ledger";
 import { AnimatedRupiah } from "@/app/number";
 
 export const dynamic = "force-dynamic";
-
-type Row = { label: string; total: number; href?: string; on?: boolean };
-
-// ponytail: lebar batang dari baris terbesar, tanpa pustaka grafik.
-// Barisnya sekaligus jadi tautan filter -- tidak perlu kotak filter terpisah.
-// scroll={false}: menyaring bukan pindah halaman, jadi posisi gulir dipertahankan.
-// Tanpa itu router Next melompat ke atas tiap kali filternya diklik.
-function Breakdown({ title, rows }: { title: string; rows: Row[] }) {
-  const max = Math.max(1, ...rows.map((r) => r.total));
-  return (
-    <section className="card p-5">
-      <h2 className="label">{title}</h2>
-      <div className="mt-3 space-y-1">
-        {rows.map((r) => (
-          <Link key={r.label} href={r.href ?? "#"} scroll={false} className={`row ${r.on ? "row-on" : ""}`}>
-            <div className="flex items-baseline justify-between gap-3 text-sm">
-              <span className="truncate">{r.label}</span>
-              <span className="num shrink-0">{formatRupiah(r.total)}</span>
-            </div>
-            <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-[var(--color-track)]">
-              <span
-                className="block h-full rounded-full bg-[var(--color-accent)]"
-                style={{ width: `${(r.total / max) * 100}%` }}
-              />
-            </span>
-          </Link>
-        ))}
-        {!rows.length && <p className="muted text-sm">Belum ada data.</p>}
-      </div>
-    </section>
-  );
-}
-
-// ponytail: server berjalan UTC di Vercel, penggunanya tidak. sv-SE = YYYY-MM-DD.
-const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });
-const namaBulan = (m: string, short = false) =>
-  new Date(`${m}-01T00:00:00`).toLocaleDateString("id-ID", { month: short ? "short" : "long", year: "numeric" });
 
 const CATEGORIES = ["SIPIL", "Material", "Gaji / Tenaga Kerja", "Operasional", "Tagihan Bulanan", "Lainnya"];
 
@@ -94,13 +58,6 @@ export default async function Project({
   const all = rows
     .filter((r) => r.id !== null)
     .map((r) => ({ ...r, id: r.id as number, amount: Number(r.amount), bulan: r.spent_on.slice(0, 7) }));
-
-  const groupSum = <T,>(items: T[], key: (t: T) => string, amount: (t: T) => number) => {
-    const m = new Map<string, number>();
-    for (const it of items) m.set(key(it), (m.get(key(it)) ?? 0) + amount(it));
-    return [...m].map(([label, total]) => ({ label, total }));
-  };
-  const byAmount = (a: Row, b: Row) => b.total - a.total;
 
   // Daftar bulan tidak ikut disaring -- dia yang jadi pilihan filternya.
   const byMonth = groupSum(all, (e) => e.bulan, (e) => e.amount).sort((a, b) => a.label.localeCompare(b.label));
@@ -151,8 +108,6 @@ export default async function Project({
   const listTotal = expenses.reduce((s, e) => s + Number(e.amount), 0);
   // Kunci obyek non-angka menjaga urutan sisip, jadi tanggalnya tetap terurut.
   const perHari = expenses.reduce<Record<string, typeof expenses>>((m, e) => ((m[e.spent_on] ??= []).push(e), m), {});
-  const tanggal = (d: string) =>
-    new Date(`${d}T00:00:00`).toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long" });
 
   return (
     <main className="space-y-6">

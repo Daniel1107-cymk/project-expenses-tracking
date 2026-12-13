@@ -30,6 +30,16 @@ export function ensureSchema() {
       created_at timestamptz not null default now()
     );
     create index if not exists expenses_project_spent on expenses (project_id, spent_on);
+    create table if not exists incomes (
+      id serial primary key,
+      received_on date not null,
+      category text not null default 'Lainnya',
+      person text not null default '',
+      amount bigint not null check (amount >= 0),
+      note text not null default '',
+      created_at timestamptz not null default now()
+    );
+    create index if not exists incomes_received on incomes (received_on);
   `);
   return ready;
 }
